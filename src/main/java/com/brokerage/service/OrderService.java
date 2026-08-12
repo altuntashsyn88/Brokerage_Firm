@@ -62,34 +62,33 @@ public class OrderService {
 
     private void reserveBalance(Order order) {
         if (order.getOrderSide() == OrderSide.BUY) {
-            Asset tryAsset = findAsset(order.getCustomerId(), Asset.TRY);
-            if (tryAsset.getUsableSize().compareTo(order.totalCost()) < 0) {
-                throw new BusinessException("Insufficient TRY balance");
-            }
-            tryAsset.reserve(order.totalCost());
+            reserve(order.getCustomerId(), Asset.TRY, order.totalCost(), "Insufficient TRY balance");
         } else {
-            Asset asset = findAsset(order.getCustomerId(), order.getAssetName());
-            BigDecimal required = BigDecimal.valueOf(order.getSize());
-            if (asset.getUsableSize().compareTo(required) < 0) {
-                throw new BusinessException("Insufficient " + order.getAssetName() + " balance");
-            }
-            asset.reserve(required);
+            reserve(order.getCustomerId(), order.getAssetName(),
+                    BigDecimal.valueOf(order.getSize()),
+                    "Insufficient " + order.getAssetName() + " balance");
         }
     }
 
     private void releaseBalance(Order order) {
         if (order.getOrderSide() == OrderSide.BUY) {
-            Asset tryAsset = findAsset(order.getCustomerId(), Asset.TRY);
-            tryAsset.release(order.totalCost());
+            release(order.getCustomerId(), Asset.TRY, order.totalCost());
         } else {
-            Asset asset = findAsset(order.getCustomerId(), order.getAssetName());
-            asset.release(BigDecimal.valueOf(order.getSize()));
+            release(order.getCustomerId(), order.getAssetName(), BigDecimal.valueOf(order.getSize()));
         }
     }
 
-    private Asset findAsset(String customerId, String assetName) {
-        return assetRepository.findByCustomerIdAndAssetName(customerId, assetName)
-                .orElseThrow(() -> new BusinessException(
-                        "Asset not found for customer " + customerId + ": " + assetName));
+    private void reserve(String customerId, String assetName, BigDecimal amount, String errorMessage) {
+        int updated = assetRepository.reserveUsableSize(customerId, assetName, amount);
+        if (updated == 0) {
+            throw new BusinessException(errorMessage);
+        }
+    }
+
+    private void release(String customerId, String assetName, BigDecimal amount) {
+        int updated = assetRepository.releaseUsableSize(customerId, assetName, amount);
+        if (updated == 0) {
+            throw new BusinessException("Asset not found for customer " + customerId + ": " + assetName);
+        }
     }
 }
